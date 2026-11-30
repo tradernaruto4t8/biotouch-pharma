@@ -4,5 +4,5 @@ pages_build_output_dir = "public"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "biotouch"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "biotouch-pharma-db"
+database_id = "73b7b58b-f6f0-4b05-a279-7913d153ead4"

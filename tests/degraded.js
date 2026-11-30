@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+let pass=0,fail=0;const ok=(c,m)=>{c?pass++:fail++;console.log(c?'  PASS':'  FAIL',m)};
+(async()=>{const b=await chromium.launch();
+console.log('# No database bound (port 8789)');
+let p=await b.newPage({viewport:{width:390,height:800}});
+await p.goto('http://localhost:8789/');await p.waitForSelector('.pc');ok(await p.locator('.pc').count()===2,'products still load from bundled products.json');
+let r=await fetch('http://localhost:8789/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Tester',phone:'01712345678',district:'Dhaka',area:'Mirpur',address:'House 1 Road 1 Mirpur',idem:'nodb-idem-0001',items:[{id:'ketosh-ct-soap',qty:1}]})});
+ok(r.status===503,'POST /api/orders → 503 (no fake success)');
+await p.locator('.pc').first().locator('[data-act=buy]').click();await p.waitForURL(/checkout/);
+await p.fill('#f-name','Rahim');await p.fill('#f-phone','01712345678');await p.selectOption('#f-district','Dhaka');await p.fill('#f-area','Mirpur');await p.fill('#f-address','House 1 Road 1 Mirpur');await p.click('#place');
+await p.waitForSelector('#form-err .notice');const t=await p.locator('#form-err').textContent();
+ok(/NOT placed/.test(t),'checkout says order was NOT placed');ok(!/\/order\//.test(p.url()),'no confirmation page shown');
+ok(/wa\.me\/8801718878735/.test(await p.locator('#form-err a').getAttribute('href')),'WhatsApp fallback offered');
+ok(!(await p.locator('#place').isDisabled()),'form usable again');
+await p.goto('http://localhost:8789/admin/');await p.waitForSelector('.login');ok(/Admin setup needed|not reachable/.test(await p.locator('.login').textContent()),'admin explains setup is needed');
+console.log('# Admin secrets missing (port 8790)');
+p=await b.newPage();await p.goto('http://localhost:8790/admin/');await p.waitForSelector('.login');ok(/ADMIN_PASSWORD/.test(await p.locator('.login').textContent()),'admin shows which secrets to set');
+r=await fetch('http://localhost:8790/api/admin/login',{method:'POST',headers:{'content-type':'application/json'},body:'{"password":""}'});ok(r.status===503,'empty password cannot log in when secrets unset (503)');
+r=await fetch('http://localhost:8790/api/admin/stats');ok(r.status===503,'admin API locked when unconfigured');
+console.log('# Sign-out really ends the session (port 8788)');
+const c=await b.newContext();const q=await c.newPage();await q.goto('http://localhost:8788/admin/');await q.waitForSelector('#pw');await q.fill('#pw','dev-password');await q.click('#lf button');await q.waitForSelector('.stats');
+ok((await c.request.get('http://localhost:8788/api/admin/stats')).status()===200,'signed in → API ok');
+await q.click('#out');await q.waitForSelector('#pw');ok((await c.request.get('http://localhost:8788/api/admin/stats')).status()===401,'after Sign out → API 401');
+console.log(`RESULT ${pass} passed ${fail} failed`);await b.close()})().catch(e=>{console.error(e);process.exit(1)})
